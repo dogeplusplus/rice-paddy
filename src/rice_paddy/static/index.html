@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rice Paddy — Autonomous Software Factory</title>
+  <link rel="icon" type="image/png" href="/static/app-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/app.css" />
+  <link rel="stylesheet" href="/static/kanban.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="paddy-root rail-open" id="paddy-root">
+    <div class="viewport-wrap" id="viewport-wrap">
+      <canvas id="iso-canvas" aria-label="Interactive 3D Rice Paddy codebase diorama"></canvas>
+
+      <!-- Diegetic 3D World Overlay: Tethered Ticket Pins & Ceramic Bot Nameplates -->
+      <div class="world-overlay" id="world-overlay">
+        <svg class="pin-tethers" id="pin-tethers" aria-hidden="true"></svg>
+        <div id="unit-labels"></div>
+        <div id="spatial-pins"></div>
+      </div>
+
+      <!-- 1. SLIM TOPBAR -->
+      <header class="app-topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-icon" id="btn-toggle-rail" aria-label="Toggle Swarm Rail" aria-expanded="true">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+          </button>
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true" style="padding:0;overflow:hidden;border-radius:7px;background:#0f1f1b;">
+              <img src="/static/app-icon.png" alt="" width="24" height="24" style="display:block;width:100%;height:100%;object-fit:cover" />
+            </span>
+            <h1 class="brand-title">
+              <button type="button" id="btn-repo-switcher" class="repo-switcher-btn" aria-haspopup="true" aria-expanded="false" title="Switch or add repository">
+                <span id="project-name">Rice Paddy</span>
+                <svg class="ico ico-xs" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <span id="factory-badge" class="badge">loading</span>
+              <span id="sse-pill" class="sse-pill" role="status" aria-live="polite">Reconnecting</span>
+            </h1>
+          </div>
+          <!-- Repo Switcher Popover -->
+          <div id="repo-popover" class="repo-popover" role="menu" aria-label="Repositories" hidden>
+            <div class="repo-popover-head">
+              <strong>Repositories</strong>
+              <button type="button" class="btn primary" id="btn-open-add-repo" style="height:26px;padding:0 9px;font-size:12px">+ Add Repo</button>
+            </div>
+            <div id="repo-popover-list" class="repo-popover-list"></div>
+            <div class="repo-popover-foot">
+              <button type="button" class="ghost-btn" id="btn-app-update" style="height:28px;padding:0 8px;font-size:12px">Check for App Update</button>
+              <span id="app-update-status" class="mono" style="font-size:11px;color:var(--ink-muted)"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clean 4-Mode Navigation -->
+        <nav class="mode-nav" aria-label="Workspace views">
+          <button type="button" class="mode-btn is-active" data-view="paddy" data-tab="paddy" aria-pressed="true">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-7 4 4 5-6 3 4"/><path d="M3 20h18"/></svg>
+            <span class="mode-label">Paddy</span>
+          </button>
+          <button type="button" class="mode-btn" data-view="kanban" data-tab="kanban" aria-pressed="false">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/></svg>
+            <span class="mode-label">Board</span>
+            <span class="mode-count" id="nav-badge-board">0</span>
+          </button>
+          <button type="button" class="mode-btn" data-view="brief" data-tab="brief" aria-pressed="false">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span class="mode-label">Guide</span>
+          </button>
+          <button type="button" class="mode-btn" data-view="journal" data-tab="journal" aria-pressed="false">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span class="mode-label">Journal</span>
+          </button>
+        </nav>
+
+        <!-- Right Controls: Needs You + Host RAM/CPU + Quota + Primary Actions -->
+        <div class="topbar-right">
+          <button type="button" class="needs-you-pill" id="btn-needs-you" hidden aria-label="Jump to next item needing your attention (shortcut C)" title="Next item waiting on you (C)">
+            <span class="needs-dot" aria-hidden="true"></span>
+            <span class="btn-hide-sm">Needs You</span>
+            <span class="mono needs-count" id="needs-you-count">0</span>
+            <kbd class="key-hint btn-hide-sm" aria-hidden="true">C</kbd>
+          </button>
+          <button type="button" class="host-pill" id="btn-host-pill" hidden aria-label="Host RAM and CPU pressure — click to open scaling" title="Host RAM & CPU (0–100% absolute scale)">
+            <span class="host-metric">
+              <span class="host-lbl">RAM</span>
+              <span class="host-track" aria-hidden="true"><span class="host-fill" id="host-ram-bar"></span></span>
+              <span class="mono" id="host-ram-pct">0%</span>
+            </span>
+            <span class="host-sep btn-hide-sm" aria-hidden="true">·</span>
+            <span class="host-metric btn-hide-sm">
+              <span class="host-lbl">CPU</span>
+              <span class="host-track" aria-hidden="true"><span class="host-fill" id="host-cpu-bar"></span></span>
+              <span class="mono" id="host-cpu-pct">0%</span>
+            </span>
+          </button>
+          <button type="button" class="quota-pill" id="btn-quota-pill" aria-label="Rolling window quota — click to edit limits">
+            <span class="quota-track" aria-hidden="true"><span class="quota-fill" id="quota-bar"></span></span>
+            <span class="mono" id="hud-tokens">0%</span>
+          </button>
+          <button type="button" class="btn" id="btn-tick" aria-label="Run one factory cycle">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span class="btn-hide-sm">Cycle</span>
+          </button>
+          <button type="button" class="btn" id="btn-run-toggle" aria-label="Pause factory">
+            <svg class="ico ico-sm" id="ico-run-toggle" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            <span class="btn-hide-sm" id="lbl-run-toggle">Pause</span>
+          </button>
+          <button type="button" class="btn primary" id="btn-enqueue" aria-label="New task">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span class="btn-hide-sm">New Task</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Contextual Circuit-Breaker Banner (Shown ONLY when circuit_open) -->
+      <div class="alert-banner" id="breaker-banner" role="alert">
+        <div class="alert-banner-text">
+          <strong>Safety breaker tripped.</strong> Consecutive failures paused automation. Inspect the failed tasks before resuming.
+        </div>
+        <div class="alert-banner-actions" id="breaker-actions">
+          <button type="button" class="btn" id="btn-breaker-inspect">Inspect Failed</button>
+          <button type="button" class="danger-btn" id="btn-breaker-reset">Reset &amp; Resume</button>
+        </div>
+      </div>
+
+      <!-- 2. LEFT SWARM RAIL (Flat hairline sections, per-worker live cards) -->
+      <aside class="swarm-rail" id="swarm-rail" aria-label="Swarm overview">
+        <div class="rail-scroll">
+          <section class="rail-block">
+            <div class="pulse-summary">
+              <div class="pulse-top">
+                <span class="pulse-title" id="rail-pulse-title">Standing by</span>
+                <span class="badge" id="rail-phase-badge">idle</span>
+              </div>
+              <p class="pulse-desc" id="rail-pulse-sub">Waiting for the next cycle or a new task.</p>
+              <div class="pulse-meta-row">
+                <span class="mono" id="hud-ratchet">Test floor: —</span>
+                <button type="button" class="ghost-btn" id="rail-active-task-btn" style="height:28px;padding:0 8px;display:none">Inspect active</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="rail-block">
+            <div class="rail-head">
+              <h2 class="rail-heading">Needs Attention</h2>
+              <span class="badge" id="rail-attn-count">0</span>
+            </div>
+            <div class="attn-list" id="rail-attn-list">
+              <div class="attn-empty">All clear — no PRs, questions, or failures waiting.</div>
+            </div>
+          </section>
+
+          <section class="rail-block">
+            <div class="rail-head">
+              <h2 class="rail-heading">Agent Crew</h2>
+              <div style="display:flex;align-items:center;gap:6px">
+                <select id="quick-harness-select" aria-label="Switch active harness for all agents" title="Switch harness for all agents" style="height:26px;font-size:11.5px;padding:0 6px;border-radius:6px;border:1px solid var(--line);background:var(--surface-alt);color:var(--ink)">
+                  <option value="agy">agy</option>
+                  <option value="claude">claude</option>
+                  <option value="codex">codex</option>
+                  <option value="pi">pi</option>
+                  <option value="opencode">opencode</option>
+                </select>
+                <button type="button" class="ghost-btn" id="btn-open-crew" style="height:28px;padding:0 8px">Configure</button>
+              </div>
+            </div>
+            <div class="crew-list" id="rail-crew-list"></div>
+          </section>
+        </div>
+
+        <footer class="rail-footer">
+          <span class="mono" id="rail-scale-summary">Scale: 1w · 1j</span>
+          <button type="button" class="ghost-btn" id="btn-rail-guide" style="height:28px;padding:0 8px">Codebase Guide</button>
+        </footer>
+      </aside>
+
+      <!-- 3. RIGHT INSPECTOR & STAGE TRIAGE SHEET (Non-Blocking) -->
+      <aside class="inspector-sheet" id="inspector-sheet" aria-label="Inspector panel">
+        <header class="sheet-head">
+          <div class="sheet-title-wrap">
+            <h2 class="sheet-title" id="sheet-title">Inspector</h2>
+            <div class="sheet-meta" id="sheet-meta"></div>
+          </div>
+          <button type="button" class="btn btn-icon" id="btn-close-sheet" aria-label="Close inspector">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </header>
+        <div class="sheet-body" id="sheet-body"></div>
+        <footer class="sheet-foot" id="sheet-foot" style="display:none"></footer>
+      </aside>
+
+      <!-- 4. UNIFIED BOTTOM SPATIAL PIPELINE + SUPERVISOR DOCK -->
+      <div class="pipeline-dock" id="pipeline-dock">
+        <div class="composer-reply" id="composer-reply-box" role="status" aria-live="polite">
+          <div id="supervisor-reply"></div>
+          <button type="button" class="btn btn-icon" id="btn-dismiss-reply" aria-label="Dismiss reply">
+            <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="composer-queue" id="composer-queue-strip" role="status" aria-live="polite"></div>
+
+        <div class="dock-shell">
+          <!-- Camera-Glide Pipeline Stage Ribbon -->
+          <div class="stage-ribbon" role="tablist" aria-label="Focus pipeline stage in 3D paddy">
+            <button type="button" class="stage-pill is-active" data-stage="all">
+              <span>Overview</span>
+            </button>
+            <button type="button" class="stage-pill" data-stage="queued">
+              <span class="pin-dot" aria-hidden="true"></span>
+              <span>Queued</span>
+              <span class="stage-pill-cnt" id="pill-cnt-queued">0</span>
+            </button>
+            <button type="button" class="stage-pill" data-stage="in_progress">
+              <span class="pin-dot is-in_progress" aria-hidden="true"></span>
+              <span>Active</span>
+              <span class="stage-pill-cnt" id="pill-cnt-in_progress">0</span>
+            </button>
+            <button type="button" class="stage-pill" data-stage="awaiting_review">
+              <span class="pin-dot is-awaiting_review" aria-hidden="true"></span>
+              <span>Review</span>
+              <span class="stage-pill-cnt" id="pill-cnt-awaiting_review">0</span>
+            </button>
+            <button type="button" class="stage-pill" data-stage="failed">
+              <span class="pin-dot is-failed" aria-hidden="true"></span>
+              <span>Failed</span>
+              <span class="stage-pill-cnt" id="pill-cnt-failed">0</span>
+            </button>
+            <button type="button" class="stage-pill" data-stage="merged">
+              <span>Shipped</span>
+              <span class="stage-pill-cnt" id="pill-cnt-merged">0</span>
+            </button>
+          </div>
+
+          <form id="supervisor-form">
+            <label for="supervisor-input" class="sr-only">Instruct Supervisor</label>
+            <div class="composer-row">
+              <textarea
+                id="supervisor-input"
+                class="composer-input"
+                rows="1"
+                required
+                placeholder="Ask Supervisor to plan, build, or fix something… (Enter to queue)"
+              ></textarea>
+              <button type="submit" class="primary" id="btn-supervisor-send">
+                <span>Send</span>
+                <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              </button>
+            </div>
+            <div class="composer-foot">
+              <div class="composer-chips">
+                <button type="button" class="prompt-chip" data-prompt="Audit UX polish and fix any visual or accessibility issues">Audit UX</button>
+                <button type="button" class="prompt-chip" data-prompt="Find and fix the top 3 user-facing bugs in the app">Fix top bugs</button>
+                <button type="button" class="prompt-chip" data-prompt="Improve test coverage for the most critical flows">Add tests</button>
+              </div>
+              <span class="composer-hint"><span class="kbd">⌘K</span> prompt · <span class="kbd">1–4</span> views · drag to orbit</span>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- 5. QUIET 3D CANVAS CONTROLS PILL (Art Style, Topology, Day/Night, Camera Reset, Motion Pause, Eco) -->
+      <div class="canvas-controls" role="toolbar" aria-label="3D viewport controls">
+        <button type="button" class="canvas-ctrl-btn" id="btn-art-style" aria-label="Cycle 3D art direction" title="Cycle art direction (Painterly · Ukiyo-e · Diorama)">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.2"/><circle cx="17.5" cy="10.5" r="1.2"/><circle cx="8.5" cy="7.5" r="1.2"/><circle cx="6.5" cy="12.5" r="1.2"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.65 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>
+          <span id="lbl-art-style">Painterly</span>
+        </button>
+        <button type="button" class="canvas-ctrl-btn" id="btn-topology" aria-label="Cycle 3D world topology" title="Cycle procedural world landscape">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 18 6-9 4 5 3-4 5 8H3z"/></svg>
+          <span id="lbl-topology">Valley</span>
+        </button>
+        <button type="button" class="canvas-ctrl-btn" id="btn-day-night" aria-label="Cycle time of day">
+          <svg class="ico ico-sm" id="ico-day-night" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <span id="lbl-day-night">Auto</span>
+        </button>
+        <button type="button" class="canvas-ctrl-btn" id="btn-cam-reset" aria-label="Reset camera view">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 12h3m12 0h3M12 3v3m0 12v3"/></svg>
+          <span>Reset</span>
+        </button>
+        <button type="button" class="canvas-ctrl-btn" id="btn-motion-toggle" aria-label="Pause 3D animation">
+          <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="10" y1="9" x2="10" y2="15"/><line x1="14" y1="9" x2="14" y2="15"/></svg>
+          <span id="lbl-motion-toggle">Motion</span>
+        </button>
+        <button type="button" class="canvas-ctrl-btn" id="btn-eco-toggle" aria-label="Toggle 30fps Eco mode">
+          <span id="lbl-eco-toggle">60fps</span>
+        </button>
+      </div>
+
+      <!-- 6. FULL-WORKBENCH VIEWS (Board · Codebase Guide · Crew & Scale · Journal) -->
+      <section class="view-overlay" id="view-kanban" aria-label="Task Board">
+        <header class="view-head">
+          <h2 class="view-title">Task Board</h2>
+          <div class="view-head-actions">
+            <input type="search" class="search-input" id="board-search" placeholder="Filter tasks…" aria-label="Filter tasks" />
+            <button type="button" class="btn" id="btn-board-back">Return to Paddy</button>
+          </div>
+        </header>
+        <div class="view-body" id="pane-kanban">
+          <div class="kanban">
+            <div class="k-col">
+              <div class="k-col-head"><span>Queued</span><span class="mono" id="cnt-queued">0</span></div>
+              <div class="k-col-list" id="col-queued"></div>
+            </div>
+            <div class="k-col">
+              <div class="k-col-head"><span>Active</span><span class="mono" id="cnt-in_progress">0</span></div>
+              <div class="k-col-list" id="col-in_progress"></div>
+            </div>
+            <div class="k-col">
+              <div class="k-col-head"><span>Review</span><span class="mono" id="cnt-awaiting_review">0</span></div>
+              <div class="k-col-list" id="col-awaiting_review"></div>
+            </div>
+            <div class="k-col">
+              <div class="k-col-head">
+                <span>Failed</span>
+                <div class="k-col-head-right">
+                  <button type="button" class="ghost-btn" id="btn-clear-compost" style="height:26px;padding:0 8px;display:none">Clear</button>
+                  <span class="mono" id="cnt-failed">0</span>
+                </div>
+              </div>
+              <div class="k-col-list" id="col-failed"></div>
+            </div>
+          </div>
+
+          <div class="shipped-strip">
+            <div class="shipped-strip-head">
+              <div style="display:flex;align-items:center;gap:8px">
+                <h3 class="rail-heading">Shipped</h3>
+                <span class="badge ok mono" id="cnt-merged">0</span>
+              </div>
+              <button type="button" class="ghost-btn" id="btn-clear-harvested" style="height:30px;padding:0 10px;display:none">Archive Shipped</button>
+            </div>
+            <div class="shipped-grid" id="col-merged"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view-overlay" id="view-brief" aria-label="Codebase Guide">
+        <header class="view-head">
+          <h2 class="view-title">Codebase Guide</h2>
+          <div class="view-head-actions">
+            <button type="button" class="btn" id="btn-brief-refresh">Refresh</button>
+            <button type="button" class="btn" id="btn-brief-back">Return to Paddy</button>
+          </div>
+        </header>
+        <div class="view-body" id="pane-brief">
+          <div id="brief-content">Loading Codebase Guide…</div>
+        </div>
+      </section>
+
+      <section class="view-overlay" id="view-crew" aria-label="Crew and Scaling Configuration">
+        <header class="view-head">
+          <h2 class="view-title">Crew &amp; Team Scale</h2>
+          <div class="view-head-actions">
+            <span class="mono" id="model-stage-status" style="font-size:0.8125rem;color:var(--ink-muted)"></span>
+            <button type="button" class="btn" id="btn-crew-limits">Edit Quota Limits</button>
+            <button type="button" class="btn" id="btn-crew-back">Return to Paddy</button>
+          </div>
+        </header>
+        <div class="view-body" id="pane-crew">
+          <form class="crew-config-wrap" id="model-stage-form">
+            <div class="config-section host-crew-card" id="crew-host-card" hidden>
+              <div class="host-crew-head">
+                <h3 class="config-sec-title" style="margin:0">Host Machine Pressure (0–100% Absolute)</h3>
+                <span class="badge mono" id="crew-host-status">Unconstrained</span>
+              </div>
+              <div class="host-crew-bars">
+                <div class="host-crew-row">
+                  <span class="host-crew-label">Memory</span>
+                  <span class="host-crew-track"><span class="host-fill" id="crew-ram-bar"></span></span>
+                  <span class="mono host-crew-val" id="crew-ram-val">—</span>
+                </div>
+                <div class="host-crew-row">
+                  <span class="host-crew-label">CPU</span>
+                  <span class="host-crew-track"><span class="host-fill" id="crew-cpu-bar"></span></span>
+                  <span class="mono host-crew-val" id="crew-cpu-val">—</span>
+                </div>
+              </div>
+            </div>
+            <div class="config-section">
+              <h3 class="config-sec-title">Parallel Team Scale</h3>
+              <div class="preset-row">
+                <button type="button" class="btn scale-preset-btn" data-w="1" data-r="1">Lean (1w · 1j)</button>
+                <button type="button" class="btn scale-preset-btn" data-w="2" data-r="1">Fast (2w · 1j)</button>
+                <button type="button" class="btn scale-preset-btn" data-w="3" data-r="2">Turbo (3w · 2j)</button>
+              </div>
+              <div class="scale-grid">
+                <label class="field">
+                  <span>Parallel Implementers (Plant-Bots)</span>
+                  <select id="cfg-parallel-workers">
+                    <option value="1">1 worker</option>
+                    <option value="2">2 workers</option>
+                    <option value="3">3 workers</option>
+                    <option value="4">4 workers</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Blind Judge Reviewers (Owl-Judges)</span>
+                  <select id="cfg-judge-reviewers">
+                    <option value="1">1 reviewer</option>
+                    <option value="2">2 reviewers</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="config-section">
+              <h3 class="config-sec-title">Agent Harnesses &amp; Models (.rice-paddy/config.toml)</h3>
+              <div class="model-table">
+                <div class="model-row is-head" aria-hidden="true">
+                  <span>Role</span>
+                  <span>Harness</span>
+                  <span>Primary Model</span>
+                  <span>Economy Fallback</span>
+                </div>
+                <div class="model-row">
+                  <strong>Scout &amp; Supervisor</strong>
+                  <select id="cfg-scout-harness" aria-label="Scout harness"></select>
+                  <select id="cfg-scout-model" aria-label="Scout primary model"></select>
+                  <select id="cfg-scout-economy" aria-label="Scout economy model"></select>
+                </div>
+                <div class="model-row">
+                  <strong>Plant-Bot (Implementer)</strong>
+                  <select id="cfg-implementer-harness" aria-label="Implementer harness"></select>
+                  <select id="cfg-implementer-model" aria-label="Implementer primary model"></select>
+                  <select id="cfg-implementer-economy" aria-label="Implementer economy model"></select>
+                </div>
+                <div class="model-row">
+                  <strong>Owl-Judge #1</strong>
+                  <select id="cfg-judge-harness" aria-label="Judge harness"></select>
+                  <select id="cfg-judge-model" aria-label="Judge primary model"></select>
+                  <select id="cfg-judge-economy" aria-label="Judge economy model"></select>
+                </div>
+                <div class="model-row" id="row-judge2" style="display:none">
+                  <strong>Owl-Judge #2</strong>
+                  <select id="cfg-judge2-harness" aria-label="Second judge harness"></select>
+                  <select id="cfg-judge2-model" aria-label="Second judge primary model"></select>
+                  <select id="cfg-judge2-economy" aria-label="Second judge economy model"></select>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <button type="submit" class="primary" id="btn-save-models">Save &amp; Hot-Reload Config</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="view-overlay" id="view-journal" aria-label="Field Journal">
+        <header class="view-head">
+          <h2 class="view-title">Field Journal</h2>
+          <div class="view-head-actions">
+            <input type="search" class="search-input" id="journal-search" placeholder="Filter events…" aria-label="Filter events" />
+            <button type="button" class="btn" id="btn-journal-back">Return to Paddy</button>
+          </div>
+        </header>
+        <div class="view-body" id="pane-journal">
+          <div id="journal-token-strip" class="tok-journal-strip"></div>
+          <ul class="events-list" id="events-list"></ul>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Toast feedback shelf -->
+  <div class="toast-shelf" id="toast-shelf" aria-live="polite"></div>
+
+  <!-- Native Modal 1: New Task -->
+  <dialog id="enqueue-dialog" class="rp-dialog" closedby="any" aria-labelledby="enqueue-title">
+    <header class="dlg-head">
+      <h1 id="enqueue-title" class="dlg-title">New Task</h1>
+      <button type="button" class="btn btn-icon" id="btn-close-enqueue-x" aria-label="Close dialog">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+    <form id="enqueue-form">
+      <div class="dlg-body">
+        <div class="field">
+          <label for="f-title">Title</label>
+          <input id="f-title" required autofocus placeholder="Add keyboard triage shortcuts for review queue" />
+        </div>
+        <div class="field">
+          <label for="f-desc">Description</label>
+          <textarea id="f-desc" rows="3" placeholder="Describe the goal, constraints, or target files…"></textarea>
+        </div>
+        <div class="field">
+          <label for="f-criteria">Acceptance Criteria (one per line)</label>
+          <textarea id="f-criteria" rows="3" placeholder="Works without mouse&#10;Passes existing test suite"></textarea>
+        </div>
+        <div class="field">
+          <label for="f-prio">Priority (1–100)</label>
+          <input id="f-prio" type="number" min="1" max="100" value="85" />
+        </div>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" id="btn-cancel-enqueue">Cancel</button>
+        <button type="submit" class="primary">Queue Task</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Native Modal 2: Rolling Window Quota & Token Usage -->
+  <dialog id="limits-dialog" class="rp-dialog is-wide" closedby="any" aria-labelledby="limits-dialog-title">
+    <header class="dlg-head">
+      <h1 id="limits-dialog-title" class="dlg-title">Token Usage &amp; Quota Limits</h1>
+      <button type="button" class="btn btn-icon" id="btn-close-limits-x" aria-label="Close limits dialog">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+    <form id="limits-dialog-form">
+      <div class="dlg-body">
+        <div id="limits-live-summary" class="mono" style="font-size:0.8125rem;padding:10px 12px;border-radius:8px;background:var(--surface-alt);color:var(--ink-soft);">
+          Loading rolling window usage…
+        </div>
+        <section class="ts-card" id="limits-timeseries-box" aria-label="Token usage time-series graph">
+          <div class="ts-head">
+            <div class="ts-seg" role="group" aria-label="Usage scope">
+              <button type="button" class="ts-pill is-active" data-ts-scope="global">Global (All Projects)</button>
+              <button type="button" class="ts-pill" data-ts-scope="project">This Project</button>
+            </div>
+            <div class="ts-seg" role="group" aria-label="Time range">
+              <button type="button" class="ts-pill" data-ts-range="24h">24h</button>
+              <button type="button" class="ts-pill is-active" data-ts-range="7d">7d</button>
+              <button type="button" class="ts-pill" data-ts-range="30d">30d</button>
+            </div>
+          </div>
+          <div id="ts-meta" class="mono ts-meta">Loading time series…</div>
+          <div id="ts-chart-wrap" class="ts-chart-wrap"></div>
+          <div id="ts-legend" class="ts-legend"></div>
+        </section>
+        <div id="limits-agent-usage" class="tok-usage-wrap"></div>
+        <div class="preset-row" style="margin-bottom:0">
+          <button type="button" class="btn dlg-limit-preset" data-preset="light">Light (400k)</button>
+          <button type="button" class="btn dlg-limit-preset" data-preset="standard">Standard (1.5M)</button>
+          <button type="button" class="btn dlg-limit-preset" data-preset="heavy">Heavy (5M)</button>
+          <button type="button" class="btn dlg-limit-preset" data-preset="max">Max (20M)</button>
+        </div>
+        <div class="scale-grid">
+          <label class="field"><span>Tokens / Window</span><input type="number" id="dlg-max-tokens-window" min="10000" step="any" required /></label>
+          <label class="field"><span>Requests / Window</span><input type="number" id="dlg-max-requests-window" min="5" step="any" required /></label>
+          <label class="field"><span>Tokens / Task</span><input type="number" id="dlg-max-tokens-task" min="10000" step="any" required /></label>
+          <label class="field"><span>Window (hours)</span><input type="number" id="dlg-window-hours" min="0.5" max="168" step="any" required /></label>
+          <label class="field"><span>Daily USD Cap ($)</span><input type="number" id="dlg-max-usd-day" min="1" step="any" required /></label>
+          <label class="field"><span>Soft Throttle (%)</span><input type="number" id="dlg-soft-throttle-pct" min="10" max="100" step="any" required /></label>
+          <label class="field"><span>PR Diff Soft Cap (0 = unlimited)</span><input type="number" id="dlg-max-diff-lines" min="0" step="any" required /></label>
+          <label class="field"><span>PR Files Soft Cap (0 = unlimited)</span><input type="number" id="dlg-max-files-changed" min="0" step="any" required /></label>
+        </div>
+        <div id="limits-dialog-status" style="font-size:0.8125rem;color:var(--ink-muted);min-height:1.2em;"></div>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" id="btn-close-limits">Cancel</button>
+        <button type="submit" class="primary" id="btn-save-limits">Save &amp; Apply</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Native Modal 3: Add / Setup Repository Wizard -->
+  <dialog id="repo-setup-dialog" class="rp-dialog is-wide" closedby="any" aria-labelledby="repo-setup-title">
+    <header class="dlg-head">
+      <h1 id="repo-setup-title" class="dlg-title">Add or Initialize Repository</h1>
+      <button type="button" class="btn btn-icon" id="btn-close-repo-setup-x" aria-label="Close setup dialog">
+        <svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+    <form id="repo-setup-form">
+      <div class="dlg-body">
+        <div class="field">
+          <label for="rs-path">Repository Folder Path</label>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input id="rs-path" required placeholder="/Users/you/github/my-project" style="flex:1" />
+            <button type="button" class="btn" id="btn-rs-browse">Browse…</button>
+            <button type="button" class="btn" id="btn-rs-inspect">Inspect</button>
+          </div>
+          <div id="rs-inspect-badge" class="mono" style="font-size:0.78rem;color:var(--ink-muted);margin-top:4px;min-height:1.2em;">
+            Pick an existing project or a brand-new folder (git &amp; initial commit will be bootstrapped automatically).
+          </div>
+        </div>
+        <div class="scale-grid">
+          <label class="field">
+            <span>Profile</span>
+            <select id="rs-profile">
+              <option value="auto">auto (detect)</option>
+              <option value="general">general</option>
+              <option value="web">web</option>
+              <option value="python">python</option>
+              <option value="security">security</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Default Harness</span>
+            <select id="rs-harness">
+              <option value="agy">agy</option>
+              <option value="pi">pi</option>
+              <option value="claude">claude</option>
+              <option value="codex">codex</option>
+              <option value="opencode">opencode</option>
+            </select>
+          </label>
+        </div>
+        <div class="field">
+          <label for="rs-goal">Domain Goal <span style="font-weight:400;color:var(--ink-muted)">(optional — defaults to SPEC.md / profile goal)</span></label>
+          <input id="rs-goal" placeholder="Leave blank to use SPEC.md or default goal" />
+        </div>
+        <div class="field">
+          <label for="rs-commands">Verification Commands (one per line — leave blank if brand-new repo)</label>
+          <textarea id="rs-commands" rows="2" placeholder="pytest -q&#10;npm run build"></textarea>
+        </div>
+        <div id="rs-status" style="font-size:0.8125rem;color:var(--ink-muted);min-height:1.2em;"></div>
+      </div>
+      <footer class="dlg-foot">
+        <button type="button" class="btn" id="btn-cancel-repo-setup">Cancel</button>
+        <button type="submit" class="primary" id="btn-submit-repo-setup">Initialize &amp; Open</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
